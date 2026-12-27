@@ -82,7 +82,7 @@ Built with a **Rust + WebAssembly** core engine and a **React + TypeScript + Tai
 ```mermaid
 flowchart LR
     subgraph DockerBuild["Multi-Stage Docker Build"]
-        A["Stage 1: rust:1.83-slim\nwasm-pack build"] -->|pkg/*.wasm + js| B["Stage 2: node:22-alpine\nVite + React + TS + Tailwind"]
+        A["Stage 1: rust:1-slim\nwasm-pack build"] -->|pkg/*.wasm + js| B["Stage 2: node:22-alpine\nVite + React + TS + Tailwind"]
         B -->|dist/| C["Stage 3: nginx:1.27-alpine\nRead-only static server"]
     end
 

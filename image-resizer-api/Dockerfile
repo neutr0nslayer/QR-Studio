@@ -1,7 +1,7 @@
 # ==============================================================================
 # Stage 1: Build Rust + Axum Image Resizer Binary
 # ==============================================================================
-FROM rust:1.83-slim AS builder
+FROM rust:1-slim AS builder
 
 WORKDIR /app
 COPY Cargo.toml ./

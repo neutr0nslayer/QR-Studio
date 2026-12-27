@@ -1,7 +1,7 @@
 # ==============================================================================
 # Stage 1: Build Rust Core Engine -> WebAssembly (wasm-bindgen / wasm-pack)
 # ==============================================================================
-FROM rust:1.83-slim AS rust-wasm-builder
+FROM rust:1-slim AS rust-wasm-builder
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
     curl \
