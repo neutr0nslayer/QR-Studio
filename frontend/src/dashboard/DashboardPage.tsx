@@ -6,6 +6,7 @@ import {
   Image as ImageIcon,
   Lock,
   QrCode,
+  Radio,
   ScanLine,
   Settings,
   Share2,
@@ -66,9 +67,16 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
     {
       route: 'scanner',
       title: 'Document Scanner',
-      desc: 'Auto corner detection, perspective flatten, B&W enhancement & PDF.',
+      desc: 'Multi-camera capture, auto corner detection, deskew & PDF export.',
       icon: <ScanLine className="h-5 w-5" />,
       accent: 'bg-sky-500/20 text-sky-400',
+    },
+    {
+      route: 'beamdrop',
+      title: 'BeamDrop',
+      desc: 'Ephemeral 150 MB QR file transfer & link shortener with instant burn.',
+      icon: <Radio className="h-5 w-5" />,
+      accent: 'bg-cyan-500/20 text-cyan-400',
     },
     {
       route: 'library',

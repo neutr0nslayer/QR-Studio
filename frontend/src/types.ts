@@ -4,9 +4,10 @@ export type ModuleRoute =
   | 'social'
   | 'profile'
   | 'resizer'
+  | 'scanner'
+  | 'beamdrop'
   | 'library'
   | 'json'
-  | 'scanner'
   | 'settings';
 
 export type QrContentType =

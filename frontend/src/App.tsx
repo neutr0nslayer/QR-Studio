@@ -9,6 +9,7 @@ import {
   LayoutDashboard,
   Menu,
   QrCode,
+  Radio,
   ScanLine,
   Settings,
   Share2,
@@ -49,6 +50,7 @@ import { LocalLibraryPage } from './local-library/LocalLibraryPage';
 import { JsonManagerPage } from './json-manager/JsonManagerPage';
 import { DocumentScannerPage } from './document-scanner/DocumentScannerPage';
 import { ImageResizerPage } from './image-resizer/ImageResizerPage';
+import { BeamDropPage } from './beamdrop/BeamDropPage';
 import { SettingsPage } from './settings/SettingsPage';
 
 interface NavItem {
@@ -66,6 +68,7 @@ const QR_NAV_ITEMS: NavItem[] = [
 const STANDALONE_NAV_ITEMS: NavItem[] = [
   { id: 'resizer', label: 'Image Resizer', icon: <ImageIcon className="h-4 w-4" /> },
   { id: 'scanner', label: 'Document Scanner', icon: <ScanLine className="h-4 w-4" /> },
+  { id: 'beamdrop', label: 'BeamDrop', icon: <Radio className="h-4 w-4" /> },
   { id: 'library', label: 'Saved Library', icon: <FolderOpen className="h-4 w-4" /> },
   { id: 'json', label: 'JSON Import/Export', icon: <FileJson className="h-4 w-4" /> },
   { id: 'settings', label: 'Settings', icon: <Settings className="h-4 w-4" /> },
@@ -511,6 +514,8 @@ export default function App() {
           )}
 
           {route === 'resizer' && <ImageResizerPage />}
+
+          {route === 'beamdrop' && <BeamDropPage />}
 
           {route === 'settings' && (
             <SettingsPage

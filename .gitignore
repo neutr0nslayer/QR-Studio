@@ -5,6 +5,10 @@ frontend/dist/
 frontend/src/wasm-pkg/
 rust-engine/target/
 rust-engine/pkg/
+image-resizer-api/target/
+beamdrop-api/node_modules/
+beamdrop-api/uploads/*
+!beamdrop-api/uploads/.gitkeep
 *.log
 .env
 .DS_Store

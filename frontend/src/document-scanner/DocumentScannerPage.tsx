@@ -9,6 +9,7 @@ import {
   Maximize2,
   ScanLine,
   Sparkles,
+  SwitchCamera,
   Trash2,
   X,
 } from 'lucide-react';
@@ -46,6 +47,8 @@ export const DocumentScannerPage: React.FC<DocumentScannerPageProps> = ({ onDocu
   const [activeId, setActiveId] = useState<string | null>(null);
   const [cameraOpen, setCameraOpen] = useState(false);
   const [cameraError, setCameraError] = useState<string | null>(null);
+  const [cameras, setCameras] = useState<MediaDeviceInfo[]>([]);
+  const [selectedCameraId, setSelectedCameraId] = useState<string>('');
   const [busy, setBusy] = useState<string | null>(null);
   const [draggingIdx, setDraggingIdx] = useState<number | null>(null);
 
@@ -63,7 +66,33 @@ export const DocumentScannerPage: React.FC<DocumentScannerPageProps> = ({ onDocu
     setCameraOpen(false);
   };
 
-  useEffect(() => () => stopCamera(), []);
+  const refreshCameraList = async (): Promise<MediaDeviceInfo[]> => {
+    if (!navigator.mediaDevices?.enumerateDevices) return [];
+    try {
+      const devices = await navigator.mediaDevices.enumerateDevices();
+      const videoInputs = devices.filter((d) => d.kind === 'videoinput');
+      setCameras(videoInputs);
+      if (videoInputs.length > 0 && !selectedCameraId) {
+        const backCam = videoInputs.find((d) => /back|rear|environment/i.test(d.label));
+        setSelectedCameraId(backCam?.deviceId ?? videoInputs[0].deviceId);
+      }
+      return videoInputs;
+    } catch {
+      return [];
+    }
+  };
+
+  useEffect(() => {
+    void refreshCameraList();
+    const onChange = () => {
+      void refreshCameraList();
+    };
+    navigator.mediaDevices?.addEventListener?.('devicechange', onChange);
+    return () => {
+      navigator.mediaDevices?.removeEventListener?.('devicechange', onChange);
+      stopCamera();
+    };
+  }, []);
 
   const renderPageToCanvas = async (
     page: ScannedPage,
@@ -150,14 +179,28 @@ export const DocumentScannerPage: React.FC<DocumentScannerPageProps> = ({ onDocu
     if (fileRef.current) fileRef.current.value = '';
   };
 
-  const openCamera = async () => {
+  const openCamera = async (overrideDeviceId?: string) => {
     setCameraError(null);
+    streamRef.current?.getTracks().forEach((t) => t.stop());
+    streamRef.current = null;
+
+    const targetId = overrideDeviceId ?? selectedCameraId;
+    const videoConstraints: MediaTrackConstraints = targetId
+      ? { deviceId: { exact: targetId } }
+      : { facingMode: { ideal: 'environment' } };
+
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: 'environment' },
-      });
+      const stream = await navigator.mediaDevices.getUserMedia({ video: videoConstraints });
       streamRef.current = stream;
       setCameraOpen(true);
+
+      const activeTrack = stream.getVideoTracks()[0];
+      const actualId = activeTrack?.getSettings?.().deviceId;
+      if (actualId) setSelectedCameraId(actualId);
+
+      // Re-enumerate after permission grant so camera labels are populated
+      await refreshCameraList();
+
       setTimeout(() => {
         if (videoRef.current) {
           videoRef.current.srcObject = stream;
@@ -167,6 +210,20 @@ export const DocumentScannerPage: React.FC<DocumentScannerPageProps> = ({ onDocu
     } catch {
       setCameraError('Camera access unavailable or denied. You can still upload document images.');
     }
+  };
+
+  const handleSelectCamera = (deviceId: string) => {
+    setSelectedCameraId(deviceId);
+    if (cameraOpen) {
+      void openCamera(deviceId);
+    }
+  };
+
+  const handleCycleCamera = () => {
+    if (cameras.length < 2) return;
+    const idx = cameras.findIndex((c) => c.deviceId === selectedCameraId);
+    const next = cameras[(idx + 1) % cameras.length];
+    if (next) handleSelectCamera(next.deviceId);
   };
 
   const captureFromCamera = () => {
@@ -292,9 +349,23 @@ export const DocumentScannerPage: React.FC<DocumentScannerPageProps> = ({ onDocu
             >
               <FileUp className="h-4 w-4" /> Upload Images
             </button>
+            {cameras.length > 1 && (
+              <select
+                value={selectedCameraId}
+                onChange={(e) => handleSelectCamera(e.target.value)}
+                aria-label="Select camera"
+                className="max-w-[200px] rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-slate-200 focus:border-indigo-500 focus:outline-none"
+              >
+                {cameras.map((cam, i) => (
+                  <option key={cam.deviceId || i} value={cam.deviceId}>
+                    {cam.label || `Camera ${i + 1}`}
+                  </option>
+                ))}
+              </select>
+            )}
             <button
               type="button"
-              onClick={openCamera}
+              onClick={() => openCamera()}
               className="inline-flex items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-800 px-3.5 py-2 text-xs font-semibold text-slate-200 hover:bg-slate-700"
             >
               <Camera className="h-4 w-4" /> Scan with Camera
@@ -311,7 +382,30 @@ export const DocumentScannerPage: React.FC<DocumentScannerPageProps> = ({ onDocu
         {cameraOpen && (
           <div className="mt-4 overflow-hidden rounded-xl border border-slate-700 bg-black p-3">
             <video ref={videoRef} playsInline className="mx-auto max-h-80 rounded-lg" />
-            <div className="mt-3 flex justify-center gap-2">
+            <div className="mt-3 flex flex-wrap items-center justify-center gap-2">
+              {cameras.length > 1 && (
+                <>
+                  <select
+                    value={selectedCameraId}
+                    onChange={(e) => handleSelectCamera(e.target.value)}
+                    aria-label="Switch active camera"
+                    className="max-w-[220px] rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-xs text-slate-200"
+                  >
+                    {cameras.map((cam, i) => (
+                      <option key={cam.deviceId || i} value={cam.deviceId}>
+                        {cam.label || `Camera ${i + 1}`}
+                      </option>
+                    ))}
+                  </select>
+                  <button
+                    type="button"
+                    onClick={handleCycleCamera}
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-800 px-3 py-2 text-xs font-medium text-slate-200 hover:bg-slate-700"
+                  >
+                    <SwitchCamera className="h-3.5 w-3.5" /> Switch
+                  </button>
+                </>
+              )}
               <button
                 type="button"
                 onClick={captureFromCamera}
