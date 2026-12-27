@@ -3,6 +3,7 @@ export type ModuleRoute =
   | 'qr'
   | 'social'
   | 'profile'
+  | 'resizer'
   | 'library'
   | 'json'
   | 'scanner'

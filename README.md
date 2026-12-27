@@ -65,8 +65,15 @@ Built with a **Rust + WebAssembly** core engine and a **React + TypeScript + Tai
 
 ### M-10 · Local Document Scanner
 - Upload document images or capture directly using the device camera (`getUserMedia`).
+- **Auto Corner Detection & Perspective Deskew** powered by Rust/WASM (`detect_document_corners` + `perspective_warp_rgba`) with interactive 4-corner draggable handles.
 - Enhancement presets (**Original**, **Grayscale**, **High-Contrast B&W**, **Color Boost**) plus brightness and contrast sliders.
 - Multi-page assembly with export to **multi-page PDF**, **PNG**, or **JPG**.
+
+### M-11 · Rust Image Resizer & Batch Converter (Rust + Axum)
+- Integrated Rust + Axum microservice (`image-resizer-api/`) proxied at `/api/*` via Nginx, with automatic local browser fallback when running without Docker.
+- Batch upload up to 20 images (PNG, JPEG, WebP, GIF first frame, BMP, TIFF) with custom pixel dimensions, percentage scaling, or presets (`Thumbnail` through `4K`).
+- Aspect-ratio lock, 5 resize filters (`Lanczos3`, `Catmull-Rom`, `Triangle`, `Gaussian`, `Nearest`), format conversion (`WebP`, `JPEG`, `PNG`, `BMP`, `TIFF`), quality controls, per-file status, individual download, and **Download All (.ZIP)**.
+- Temporary artifacts are isolated per batch with UUIDs and automatically cleaned up after `ARTIFACT_TTL_SECONDS` (default 1 hour).
 
 ---
 

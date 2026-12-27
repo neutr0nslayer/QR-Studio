@@ -3,6 +3,7 @@ import {
   Cpu,
   FileJson,
   FolderOpen,
+  Image as ImageIcon,
   Lock,
   QrCode,
   ScanLine,
@@ -50,10 +51,24 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
     },
     {
       route: 'profile',
-      title: 'Social Profile Creator',
+      title: 'Social Profile',
       desc: 'Design a custom link-in-bio page & export self-contained HTML or JSON.',
       icon: <UserCircle2 className="h-5 w-5" />,
       accent: 'bg-fuchsia-500/20 text-fuchsia-400',
+    },
+    {
+      route: 'resizer',
+      title: 'Image Resizer',
+      desc: 'Batch resize, set max KB size, convert formats & download ZIP archives.',
+      icon: <ImageIcon className="h-5 w-5" />,
+      accent: 'bg-teal-500/20 text-teal-400',
+    },
+    {
+      route: 'scanner',
+      title: 'Document Scanner',
+      desc: 'Auto corner detection, perspective flatten, B&W enhancement & PDF.',
+      icon: <ScanLine className="h-5 w-5" />,
+      accent: 'bg-sky-500/20 text-sky-400',
     },
     {
       route: 'library',
@@ -68,13 +83,6 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
       desc: 'Schema v1.0 portable backups and instant restoration without accounts.',
       icon: <FileJson className="h-5 w-5" />,
       accent: 'bg-cyan-500/20 text-cyan-400',
-    },
-    {
-      route: 'scanner',
-      title: 'Document Scanner',
-      desc: 'Local camera/image capture, B&W enhancement, and multi-page PDF.',
-      icon: <ScanLine className="h-5 w-5" />,
-      accent: 'bg-sky-500/20 text-sky-400',
     },
     {
       route: 'settings',

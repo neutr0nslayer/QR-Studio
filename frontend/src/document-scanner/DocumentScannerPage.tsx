@@ -1,11 +1,35 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { jsPDF } from 'jspdf';
-import { Camera, Download, FileUp, ScanLine, Trash2, X } from 'lucide-react';
+import {
+  Camera,
+  Check,
+  Crop,
+  Download,
+  FileUp,
+  Maximize2,
+  ScanLine,
+  Sparkles,
+  Trash2,
+  X,
+} from 'lucide-react';
 import { triggerDownload } from '../lib/qrRenderer';
+import {
+  defaultCorners,
+  detectCornersFromDataUrl,
+  flattenDocumentFromDataUrl,
+  fullFrameCorners,
+  type QuadCorners,
+} from '../lib/docScannerEngine';
 
 interface ScannedPage {
   id: string;
   originalUrl: string;
+  croppedUrl?: string;
+  corners: QuadCorners;
+  detected: boolean;
+  confidence: number;
+  engine: 'rust-wasm' | 'local-ts';
+  mode: 'crop' | 'enhance';
   filter: 'original' | 'grayscale' | 'bw' | 'color_boost';
   brightness: number;
   contrast: number;
@@ -15,16 +39,21 @@ interface DocumentScannerPageProps {
   onDocumentScanned: () => void;
 }
 
+const CORNER_LABELS = ['TL', 'TR', 'BR', 'BL'] as const;
+
 export const DocumentScannerPage: React.FC<DocumentScannerPageProps> = ({ onDocumentScanned }) => {
   const [pages, setPages] = useState<ScannedPage[]>([]);
   const [activeId, setActiveId] = useState<string | null>(null);
   const [cameraOpen, setCameraOpen] = useState(false);
   const [cameraError, setCameraError] = useState<string | null>(null);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [draggingIdx, setDraggingIdx] = useState<number | null>(null);
 
   const fileRef = useRef<HTMLInputElement | null>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const previewCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const cropBoxRef = useRef<HTMLDivElement | null>(null);
 
   const activePage = pages.find((p) => p.id === activeId) ?? pages[0] ?? null;
 
@@ -40,11 +69,12 @@ export const DocumentScannerPage: React.FC<DocumentScannerPageProps> = ({ onDocu
     page: ScannedPage,
     canvas: HTMLCanvasElement
   ): Promise<void> => {
+    const sourceUrl = page.croppedUrl ?? page.originalUrl;
     const img = await new Promise<HTMLImageElement>((resolve, reject) => {
       const el = new Image();
       el.onload = () => resolve(el);
       el.onerror = reject;
-      el.src = page.originalUrl;
+      el.src = sourceUrl;
     });
 
     canvas.width = img.naturalWidth;
@@ -52,10 +82,7 @@ export const DocumentScannerPage: React.FC<DocumentScannerPageProps> = ({ onDocu
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
-    const filterParts = [
-      `brightness(${page.brightness}%)`,
-      `contrast(${page.contrast}%)`,
-    ];
+    const filterParts = [`brightness(${page.brightness}%)`, `contrast(${page.contrast}%)`];
     if (page.filter === 'grayscale') filterParts.push('grayscale(100%)');
     if (page.filter === 'bw') filterParts.push('grayscale(100%) contrast(185%)');
     if (page.filter === 'color_boost') filterParts.push('saturate(145%) contrast(115%)');
@@ -66,21 +93,48 @@ export const DocumentScannerPage: React.FC<DocumentScannerPageProps> = ({ onDocu
   };
 
   useEffect(() => {
-    if (!activePage || !previewCanvasRef.current) return;
+    if (!activePage || activePage.mode !== 'enhance' || !previewCanvasRef.current) return;
     renderPageToCanvas(activePage, previewCanvasRef.current).catch(() => {});
   }, [activePage]);
 
-  const addPageFromDataUrl = (url: string) => {
-    const page: ScannedPage = {
-      id: `page-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+  const addPageFromDataUrl = async (url: string) => {
+    const id = `page-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    const initialPage: ScannedPage = {
+      id,
       originalUrl: url,
+      corners: defaultCorners(),
+      detected: false,
+      confidence: 0,
+      engine: 'local-ts',
+      mode: 'crop',
       filter: 'original',
       brightness: 100,
       contrast: 105,
     };
-    setPages((prev) => [...prev, page]);
-    setActiveId(page.id);
+    setPages((prev) => [...prev, initialPage]);
+    setActiveId(id);
     onDocumentScanned();
+
+    // Auto-detect corners immediately
+    setBusy('Detecting document corners...');
+    try {
+      const res = await detectCornersFromDataUrl(url);
+      setPages((prev) =>
+        prev.map((p) =>
+          p.id === id
+            ? {
+                ...p,
+                corners: res.corners,
+                detected: res.detected,
+                confidence: res.confidence,
+                engine: res.engine,
+              }
+            : p
+        )
+      );
+    } finally {
+      setBusy(null);
+    }
   };
 
   const handleUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -88,7 +142,9 @@ export const DocumentScannerPage: React.FC<DocumentScannerPageProps> = ({ onDocu
     files.forEach((file) => {
       if (!file.type.startsWith('image/')) return;
       const reader = new FileReader();
-      reader.onload = () => addPageFromDataUrl(String(reader.result));
+      reader.onload = () => {
+        void addPageFromDataUrl(String(reader.result));
+      };
       reader.readAsDataURL(file);
     });
     if (fileRef.current) fileRef.current.value = '';
@@ -121,13 +177,58 @@ export const DocumentScannerPage: React.FC<DocumentScannerPageProps> = ({ onDocu
     const ctx = c.getContext('2d');
     if (!ctx) return;
     ctx.drawImage(videoRef.current, 0, 0, c.width, c.height);
-    addPageFromDataUrl(c.toDataURL('image/jpeg', 0.92));
+    void addPageFromDataUrl(c.toDataURL('image/jpeg', 0.92));
     stopCamera();
   };
 
   const updateActive = (patch: Partial<ScannedPage>) => {
     if (!activePage) return;
     setPages((prev) => prev.map((p) => (p.id === activePage.id ? { ...p, ...patch } : p)));
+  };
+
+  const handleAutoDetect = async () => {
+    if (!activePage) return;
+    setBusy('Detecting document corners...');
+    try {
+      const res = await detectCornersFromDataUrl(activePage.originalUrl);
+      updateActive({
+        corners: res.corners,
+        detected: res.detected,
+        confidence: res.confidence,
+        engine: res.engine,
+        mode: 'crop',
+      });
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const handleApplyPerspectiveCrop = async () => {
+    if (!activePage) return;
+    setBusy('Flattening & deskewing document...');
+    try {
+      const warped = await flattenDocumentFromDataUrl(activePage.originalUrl, activePage.corners);
+      updateActive({
+        croppedUrl: warped.dataUrl,
+        engine: warped.engine,
+        mode: 'enhance',
+      });
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (draggingIdx === null || !activePage || !cropBoxRef.current) return;
+    const rect = cropBoxRef.current.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return;
+
+    const x = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+    const y = Math.max(0, Math.min(1, (e.clientY - rect.top) / rect.height));
+
+    const nextCorners = [...activePage.corners] as QuadCorners;
+    nextCorners[draggingIdx] = { x, y };
+    updateActive({ corners: nextCorners });
   };
 
   const exportImage = async (fmt: 'png' | 'jpg') => {
@@ -170,7 +271,7 @@ export const DocumentScannerPage: React.FC<DocumentScannerPageProps> = ({ onDocu
             <div>
               <h2 className="text-lg font-semibold text-white">Local Document Scanner (M-10)</h2>
               <p className="text-xs text-slate-400">
-                100% browser-local document capture, enhancement, multi-page assembly, and PDF/image export.
+                Auto corner detection, perspective deskew, B&amp;W enhancement, and multi-page PDF — 100% local.
               </p>
             </div>
           </div>
@@ -232,9 +333,161 @@ export const DocumentScannerPage: React.FC<DocumentScannerPageProps> = ({ onDocu
 
       {activePage ? (
         <div className="grid gap-6 lg:grid-cols-12">
+          {/* Left Main Canvas / Interactive 4-Corner Overlay */}
           <div className="space-y-4 lg:col-span-8">
-            <div className="flex min-h-[380px] items-center justify-center rounded-2xl border border-slate-800 bg-slate-950 p-4">
-              <canvas ref={previewCanvasRef} className="max-h-[520px] max-w-full rounded-lg shadow-lg" />
+            <div className="rounded-2xl border border-slate-800 bg-slate-950 p-4">
+              {/* Top Mode Bar */}
+              <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => updateActive({ mode: 'crop' })}
+                    className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
+                      activePage.mode === 'crop'
+                        ? 'bg-sky-600 text-white'
+                        : 'bg-slate-900 text-slate-400 hover:text-slate-200'
+                    }`}
+                  >
+                    <Crop className="h-3.5 w-3.5" /> 1. Detect &amp; Adjust Corners
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => updateActive({ mode: 'enhance' })}
+                    className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
+                      activePage.mode === 'enhance'
+                        ? 'bg-indigo-600 text-white'
+                        : 'bg-slate-900 text-slate-400 hover:text-slate-200'
+                    }`}
+                  >
+                    <Sparkles className="h-3.5 w-3.5" /> 2. Flattened &amp; Enhanced
+                  </button>
+                </div>
+
+                <span className="text-[11px] text-slate-400">
+                  {busy
+                    ? busy
+                    : activePage.detected
+                      ? `Corners auto-detected (${Math.round(activePage.confidence * 100)}%) · ${
+                          activePage.engine === 'rust-wasm' ? 'Rust/WASM' : 'Local CV'
+                        }`
+                      : 'Drag the 4 handles to align document corners'}
+                </span>
+              </div>
+
+              {/* Viewport */}
+              <div className="flex min-h-[380px] items-center justify-center rounded-xl bg-slate-900/60 p-3">
+                {activePage.mode === 'crop' ? (
+                  <div
+                    ref={cropBoxRef}
+                    onPointerMove={handlePointerMove}
+                    onPointerUp={() => setDraggingIdx(null)}
+                    onPointerLeave={() => setDraggingIdx(null)}
+                    className="relative inline-block max-h-[540px] select-none touch-none"
+                  >
+                    <img
+                      src={activePage.originalUrl}
+                      alt="Document to crop"
+                      draggable={false}
+                      className="block max-h-[520px] max-w-full rounded-lg"
+                    />
+
+                    {/* SVG Exterior Mask + Quad Polygon */}
+                    <svg
+                      viewBox="0 0 100 100"
+                      preserveAspectRatio="none"
+                      className="pointer-events-none absolute inset-0 h-full w-full rounded-lg"
+                    >
+                      <defs>
+                        <mask id={`doc-mask-${activePage.id}`}>
+                          <rect x="0" y="0" width="100" height="100" fill="white" />
+                          <polygon
+                            points={activePage.corners
+                              .map((p) => `${p.x * 100},${p.y * 100}`)
+                              .join(' ')}
+                            fill="black"
+                          />
+                        </mask>
+                      </defs>
+                      <rect
+                        x="0"
+                        y="0"
+                        width="100"
+                        height="100"
+                        fill="rgba(2, 6, 23, 0.58)"
+                        mask={`url(#doc-mask-${activePage.id})`}
+                      />
+                      <polygon
+                        points={activePage.corners
+                          .map((p) => `${p.x * 100},${p.y * 100}`)
+                          .join(' ')}
+                        fill="rgba(56, 189, 248, 0.08)"
+                        stroke="#38bdf8"
+                        strokeWidth="0.65"
+                        vectorEffect="non-scaling-stroke"
+                      />
+                    </svg>
+
+                    {/* 4 Draggable Corner Handles */}
+                    {activePage.corners.map((pt, idx) => (
+                      <button
+                        key={CORNER_LABELS[idx]}
+                        type="button"
+                        onPointerDown={(e) => {
+                          e.currentTarget.setPointerCapture(e.pointerId);
+                          setDraggingIdx(idx);
+                        }}
+                        style={{
+                          left: `${pt.x * 100}%`,
+                          top: `${pt.y * 100}%`,
+                        }}
+                        title={`Drag ${CORNER_LABELS[idx]} corner`}
+                        className={`absolute flex h-7 w-7 -translate-x-1/2 -translate-y-1/2 cursor-grab items-center justify-center rounded-full border-2 border-white text-[9px] font-bold text-white shadow-lg transition-transform active:scale-110 active:cursor-grabbing ${
+                          draggingIdx === idx ? 'bg-indigo-500 scale-115' : 'bg-sky-500/95'
+                        }`}
+                      >
+                        {CORNER_LABELS[idx]}
+                      </button>
+                    ))}
+                  </div>
+                ) : (
+                  <canvas
+                    ref={previewCanvasRef}
+                    className="max-h-[520px] max-w-full rounded-lg shadow-lg"
+                  />
+                )}
+              </div>
+
+              {/* Crop Action Bar */}
+              {activePage.mode === 'crop' && (
+                <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      disabled={busy !== null}
+                      onClick={handleAutoDetect}
+                      className="inline-flex items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-xs font-medium text-slate-200 hover:bg-slate-800 disabled:opacity-40"
+                    >
+                      <ScanLine className="h-3.5 w-3.5 text-sky-400" /> Auto-Detect Corners
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => updateActive({ corners: fullFrameCorners() })}
+                      className="inline-flex items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-xs font-medium text-slate-200 hover:bg-slate-800"
+                    >
+                      <Maximize2 className="h-3.5 w-3.5 text-slate-400" /> Full Frame
+                    </button>
+                  </div>
+
+                  <button
+                    type="button"
+                    disabled={busy !== null}
+                    onClick={handleApplyPerspectiveCrop}
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2 text-xs font-semibold text-white shadow hover:bg-emerald-500 disabled:opacity-40"
+                  >
+                    <Check className="h-4 w-4" /> Crop &amp; Flatten (Deskew)
+                  </button>
+                </div>
+              )}
             </div>
 
             {/* Multi-page Strip */}
@@ -249,8 +502,15 @@ export const DocumentScannerPage: React.FC<DocumentScannerPageProps> = ({ onDocu
                       : 'border-slate-800 bg-slate-900'
                   }`}
                 >
-                  <img src={p.originalUrl} alt={`Page ${i + 1}`} className="h-16 w-12 rounded object-cover" />
-                  <span className="mt-1 block text-center text-[10px] text-slate-400">P.{i + 1}</span>
+                  <img
+                    src={p.croppedUrl ?? p.originalUrl}
+                    alt={`Page ${i + 1}`}
+                    className="h-16 w-12 rounded object-cover"
+                  />
+                  <span className="mt-1 block text-center text-[10px] text-slate-400">
+                    P.{i + 1}
+                    {p.croppedUrl ? ' ✓' : ''}
+                  </span>
                   <button
                     type="button"
                     onClick={(e) => {
@@ -266,8 +526,9 @@ export const DocumentScannerPage: React.FC<DocumentScannerPageProps> = ({ onDocu
             </div>
           </div>
 
+          {/* Right Controls Column */}
           <div className="space-y-4 lg:col-span-4">
-            <div className="rounded-2xl border border-slate-800 bg-slate-900/70 p-5 space-y-4">
+            <div className="space-y-4 rounded-2xl border border-slate-800 bg-slate-900/70 p-5">
               <h3 className="text-xs font-semibold tracking-wide text-slate-300 uppercase">
                 Image Enhancement
               </h3>
@@ -282,7 +543,7 @@ export const DocumentScannerPage: React.FC<DocumentScannerPageProps> = ({ onDocu
                   <button
                     key={f.id}
                     type="button"
-                    onClick={() => updateActive({ filter: f.id })}
+                    onClick={() => updateActive({ filter: f.id, mode: 'enhance' })}
                     className={`rounded-lg border py-2 text-xs font-medium ${
                       activePage.filter === f.id
                         ? 'border-indigo-500 bg-indigo-500/20 text-indigo-200'
@@ -304,7 +565,9 @@ export const DocumentScannerPage: React.FC<DocumentScannerPageProps> = ({ onDocu
                   min={50}
                   max={160}
                   value={activePage.brightness}
-                  onChange={(e) => updateActive({ brightness: parseInt(e.target.value, 10) })}
+                  onChange={(e) =>
+                    updateActive({ brightness: parseInt(e.target.value, 10), mode: 'enhance' })
+                  }
                   className="w-full accent-indigo-500"
                 />
               </div>
@@ -319,7 +582,9 @@ export const DocumentScannerPage: React.FC<DocumentScannerPageProps> = ({ onDocu
                   min={50}
                   max={200}
                   value={activePage.contrast}
-                  onChange={(e) => updateActive({ contrast: parseInt(e.target.value, 10) })}
+                  onChange={(e) =>
+                    updateActive({ contrast: parseInt(e.target.value, 10), mode: 'enhance' })
+                  }
                   className="w-full accent-indigo-500"
                 />
               </div>
@@ -357,7 +622,8 @@ export const DocumentScannerPage: React.FC<DocumentScannerPageProps> = ({ onDocu
           <ScanLine className="mx-auto mb-3 h-10 w-10 text-slate-600" />
           <p className="text-sm font-medium text-slate-300">No pages scanned yet</p>
           <p className="mt-1 text-xs text-slate-500">
-            Upload document photos or use your device camera to enhance and combine pages into a PDF.
+            Upload document photos or use your device camera — corners will be detected automatically for
+            one-click perspective flattening.
           </p>
         </div>
       )}

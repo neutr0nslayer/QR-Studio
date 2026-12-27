@@ -1,8 +1,11 @@
 import React, { useEffect, useState } from 'react';
 import {
   CheckCircle2,
+  ChevronDown,
+  ChevronRight,
   FileJson,
   FolderOpen,
+  Image as ImageIcon,
   LayoutDashboard,
   Menu,
   QrCode,
@@ -45,21 +48,38 @@ import { SocialProfilePage } from './social-profile/SocialProfilePage';
 import { LocalLibraryPage } from './local-library/LocalLibraryPage';
 import { JsonManagerPage } from './json-manager/JsonManagerPage';
 import { DocumentScannerPage } from './document-scanner/DocumentScannerPage';
+import { ImageResizerPage } from './image-resizer/ImageResizerPage';
 import { SettingsPage } from './settings/SettingsPage';
 
-const NAV_ITEMS: { id: ModuleRoute; label: string; icon: React.ReactNode }[] = [
-  { id: 'dashboard', label: 'Dashboard', icon: <LayoutDashboard className="h-4 w-4" /> },
+interface NavItem {
+  id: ModuleRoute;
+  label: string;
+  icon: React.ReactNode;
+}
+
+const QR_NAV_ITEMS: NavItem[] = [
   { id: 'qr', label: 'QR Generator', icon: <QrCode className="h-4 w-4" /> },
   { id: 'social', label: 'Social Media QR', icon: <Share2 className="h-4 w-4" /> },
   { id: 'profile', label: 'Social Profile', icon: <UserCircle2 className="h-4 w-4" /> },
+];
+
+const STANDALONE_NAV_ITEMS: NavItem[] = [
+  { id: 'resizer', label: 'Image Resizer', icon: <ImageIcon className="h-4 w-4" /> },
+  { id: 'scanner', label: 'Document Scanner', icon: <ScanLine className="h-4 w-4" /> },
   { id: 'library', label: 'Saved Library', icon: <FolderOpen className="h-4 w-4" /> },
   { id: 'json', label: 'JSON Import/Export', icon: <FileJson className="h-4 w-4" /> },
-  { id: 'scanner', label: 'Document Scanner', icon: <ScanLine className="h-4 w-4" /> },
   { id: 'settings', label: 'Settings', icon: <Settings className="h-4 w-4" /> },
+];
+
+const ALL_NAV_ITEMS: NavItem[] = [
+  { id: 'dashboard', label: 'Dashboard', icon: <LayoutDashboard className="h-4 w-4" /> },
+  ...QR_NAV_ITEMS,
+  ...STANDALONE_NAV_ITEMS,
 ];
 
 export default function App() {
   const [route, setRoute] = useState<ModuleRoute>('dashboard');
+  const [qrSectionOpen, setQrSectionOpen] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [engineMode, setEngineMode] = useState<'rust-wasm' | 'local-ts'>('local-ts');
   const [toast, setToast] = useState<string | null>(null);
@@ -273,8 +293,67 @@ export default function App() {
           </div>
         </button>
 
-        <nav className="mt-6 flex-1 space-y-1">
-          {NAV_ITEMS.map((item) => (
+        <nav className="mt-5 flex-1 space-y-1 overflow-y-auto">
+          {/* Dashboard */}
+          <button
+            type="button"
+            onClick={() => go('dashboard')}
+            className={`flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-sm font-medium transition ${
+              route === 'dashboard'
+                ? 'bg-indigo-600 text-white shadow-lg shadow-indigo-500/20'
+                : 'text-slate-400 hover:bg-slate-900 hover:text-slate-100'
+            }`}
+          >
+            <LayoutDashboard className="h-4 w-4" />
+            Dashboard
+          </button>
+
+          {/* Expandable QR Section */}
+          <div>
+            <button
+              type="button"
+              onClick={() => setQrSectionOpen((open) => !open)}
+              className={`flex w-full items-center justify-between rounded-xl px-3 py-2.5 text-sm font-medium transition ${
+                route === 'qr' || route === 'social' || route === 'profile'
+                  ? 'bg-slate-900 text-indigo-300'
+                  : 'text-slate-400 hover:bg-slate-900 hover:text-slate-100'
+              }`}
+              aria-expanded={qrSectionOpen}
+            >
+              <span className="flex items-center gap-2.5">
+                <QrCode className="h-4 w-4" />
+                QR
+              </span>
+              {qrSectionOpen ? (
+                <ChevronDown className="h-4 w-4 opacity-75" />
+              ) : (
+                <ChevronRight className="h-4 w-4 opacity-75" />
+              )}
+            </button>
+
+            {qrSectionOpen && (
+              <div className="mt-1 ml-3 space-y-1 border-l border-slate-800 pl-2.5">
+                {QR_NAV_ITEMS.map((item) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => go(item.id)}
+                    className={`flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-sm font-medium transition ${
+                      route === item.id
+                        ? 'bg-indigo-600 text-white shadow-lg shadow-indigo-500/20'
+                        : 'text-slate-400 hover:bg-slate-900 hover:text-slate-100'
+                    }`}
+                  >
+                    {item.icon}
+                    {item.label}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {/* Standalone Navigation Items */}
+          {STANDALONE_NAV_ITEMS.map((item) => (
             <button
               key={item.id}
               type="button"
@@ -333,7 +412,7 @@ export default function App() {
         {/* Mobile Nav Drawer */}
         {mobileMenuOpen && (
           <nav className="grid grid-cols-2 gap-1.5 border-b border-slate-800 bg-slate-900 p-3 lg:hidden">
-            {NAV_ITEMS.map((item) => (
+            {ALL_NAV_ITEMS.map((item) => (
               <button
                 key={item.id}
                 type="button"
@@ -430,6 +509,8 @@ export default function App() {
               }
             />
           )}
+
+          {route === 'resizer' && <ImageResizerPage />}
 
           {route === 'settings' && (
             <SettingsPage
