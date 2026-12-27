@@ -1,0 +1,99 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://qr-social-studio.local/schemas/configuration-v1.json",
+  "title": "Privacy-First QR & Social Profile Configuration v1.0",
+  "type": "object",
+  "required": ["version", "type"],
+  "properties": {
+    "version": {
+      "type": "string",
+      "const": "1.0"
+    },
+    "type": {
+      "type": "string",
+      "enum": ["qr_config", "social_profile", "bundle"]
+    },
+    "id": { "type": "string" },
+    "name": { "type": "string" },
+    "createdAt": { "type": "string" },
+    "updatedAt": { "type": "string" },
+    "qr": {
+      "type": "object",
+      "properties": {
+        "qrType": {
+          "type": "string",
+          "enum": ["url", "text", "phone", "email", "sms", "wifi", "vcard", "geo", "whatsapp", "social", "custom_url"]
+        },
+        "content": { "type": "string" },
+        "fields": { "type": "object" }
+      }
+    },
+    "design": {
+      "type": "object",
+      "properties": {
+        "foreground": { "type": "string" },
+        "background": { "type": "string" },
+        "useGradient": { "type": "boolean" },
+        "gradientColor": { "type": "string" },
+        "gradientType": { "type": "string", "enum": ["linear", "radial"] },
+        "eyeFrameColor": { "type": "string" },
+        "eyeBallColor": { "type": "string" },
+        "pattern": { "type": "string", "enum": ["square", "rounded", "dots", "diamond"] },
+        "eyeStyle": { "type": "string", "enum": ["square", "rounded", "circle"] },
+        "size": { "type": "number", "minimum": 128, "maximum": 4096 },
+        "margin": { "type": "number", "minimum": 0, "maximum": 12 },
+        "error_correction": { "type": "string", "enum": ["L", "M", "Q", "H"] },
+        "logo_position": { "type": "string" }
+      }
+    },
+    "logo": {
+      "type": "object",
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "source": { "type": "string", "enum": ["none", "builtin", "upload"] },
+        "builtinId": { "type": "string" },
+        "dataUrl": { "type": "string" },
+        "scale": { "type": "number", "minimum": 0.08, "maximum": 0.35 },
+        "offsetX": { "type": "number", "minimum": -0.25, "maximum": 0.25 },
+        "offsetY": { "type": "number", "minimum": -0.25, "maximum": 0.25 },
+        "bgType": { "type": "string", "enum": ["transparent", "white", "custom"] },
+        "bgColor": { "type": "string" },
+        "borderWidth": { "type": "number", "minimum": 0, "maximum": 16 },
+        "borderColor": { "type": "string" },
+        "shape": { "type": "string", "enum": ["square", "rounded", "circle"] },
+        "padding": { "type": "number", "minimum": 0, "maximum": 24 }
+      }
+    },
+    "profile": {
+      "type": "object",
+      "properties": {
+        "name": { "type": "string" },
+        "bio": { "type": "string" },
+        "avatarDataUrl": { "type": "string" },
+        "email": { "type": "string" },
+        "phone": { "type": "string" },
+        "website": { "type": "string" },
+        "hostedUrl": { "type": "string" },
+        "links": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["url"],
+            "properties": {
+              "id": { "type": "string" },
+              "platform": { "type": "string" },
+              "title": { "type": "string" },
+              "url": { "type": "string" },
+              "enabled": { "type": "boolean" }
+            }
+          }
+        },
+        "theme": { "type": "object" }
+      }
+    },
+    "items": {
+      "type": "array",
+      "items": { "type": "object" }
+    }
+  }
+}

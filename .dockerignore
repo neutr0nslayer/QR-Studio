@@ -1,0 +1,11 @@
+.git
+.gitignore
+node_modules
+frontend/node_modules
+frontend/dist
+frontend/src/wasm-pkg
+rust-engine/target
+rust-engine/pkg
+*.log
+.DS_Store
+Thumbs.db
